@@ -2,6 +2,7 @@ import type { Metadata, ResolvingMetadata } from "next";
 import JoinContent from "../join-content";
 
 interface CrewPreview {
+  invite_id: string | null;
   crew_name: string | null;
   creator_name: string | null;
   member_count: number;
@@ -34,6 +35,7 @@ async function fetchPreview(token: string): Promise<CrewPreview | null> {
     const data = await res.json();
     if (data?.error) return null;
     return {
+      invite_id: data?.invite_id ?? null,
       crew_name: data?.crew_name ?? null,
       creator_name: data?.creator_name ?? null,
       member_count: data?.member_count ?? 0,

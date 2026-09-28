@@ -15,8 +15,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  appStoreUrl,
+  copyInviteForInstall,
+  playStoreUrlFor,
+  trackInviteOpen,
+} from "@/lib/invite-handoff";
 
 export interface CrewPreview {
+  invite_id?: string | null;
   crew_name: string | null;
   creator_name: string | null;
   member_count: number;
@@ -39,6 +46,22 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
   // Set as soon as the OS hands off to the app, so no queued timer can bounce
   // a successfully-launched user to the store afterwards.
   const handedOffRef = useRef(false);
+  const [copiedForInstall, setCopiedForInstall] = useState(false);
+
+  // See the partner page: on iOS the clipboard is the only thing that
+  // carries the invite across an App Store install.
+  const copyForInstall = () => {
+    void copyInviteForInstall("crew", inviteToken).then((ok) => {
+      if (ok) setCopiedForInstall(true);
+    });
+  };
+
+  // Count the open once the token is known. Only the invite's row id is
+  // sent, never the token.
+  useEffect(() => {
+    if (!inviteToken) return;
+    trackInviteOpen("crew", preview?.invite_id ?? null);
+  }, [inviteToken, preview?.invite_id]);
 
   useEffect(() => {
     // Extract invite token. Crew invites use the path form /join/{token},
@@ -80,12 +103,18 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
   //     the join screen.
   //   - If the app is NOT installed, the tab stays on this page. We detect the
   //     app did not hand off (visibility + blur) and route to the store.
-  const launchApp = () => {
+  //
+  // `fromUser`: the automatic attempt on load only tries to open an
+  // installed app. Only a tap goes on to the store, so someone without the
+  // app gets to read who invited them first, and the tap is what allows the
+  // invite to be copied for the install.
+  const launchApp = (fromUser: boolean) => {
     if (!inviteToken || redirectingToStore || handedOffRef.current) return;
+    if (fromUser) copyForInstall();
     const isIos = isIOS;
     const storeUrl = isIos
-      ? `https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095`
-      : `https://play.google.com/store/apps/details?id=com.beemal.shiftlyxAI`;
+      ? appStoreUrl()
+      : playStoreUrlFor("crew", inviteToken);
 
     // Primary handoff: the universal link. Handing this to the OS is the correct
     // way to open an installed app — iOS/Android intercept the navigation. But it
@@ -140,6 +169,11 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
     const sendToStore = () => {
       if (handedOffRef.current) return;
       cleanup();
+      if (!fromUser) {
+        // No app, and nobody asked for the store: stay on the page.
+        setHandOffStarted(false);
+        return;
+      }
       setRedirectingToStore(true);
       window.location.replace(storeUrl);
     };
@@ -227,7 +261,7 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
     // Small delay so the page paints first — otherwise a successful app
     // handoff leaves a blank flash behind in the browser tab.
     const t = setTimeout(() => {
-      launchApp();
+      launchApp(false);
     }, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,7 +346,7 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
               {inviteToken ? (
                 <button
                   type="button"
-                  onClick={launchApp}
+                  onClick={() => launchApp(true)}
                   className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-amber-500 hover:from-blue-600 hover:to-amber-600 text-white text-base font-semibold px-8 h-14 rounded-xl shadow-lg shadow-blue-200/50 transition-colors"
                 >
                   <Sparkles className="w-5 h-5" />
@@ -333,7 +367,7 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
 
             {/* App store links below CTA */}
             <div className="flex flex-col sm:flex-row gap-3 justify-center mt-6">
-              <Link href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095">
+              <Link href={appStoreUrl()} onClick={copyForInstall}>
                 <Button
                   size="lg"
                   className="bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm gap-2 px-6 h-12"
@@ -345,7 +379,7 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
                   </div>
                 </Button>
               </Link>
-              <Link href="https://play.google.com/store/apps/details?id=com.beemal.shiftlyxAI">
+              <Link href={playStoreUrlFor("crew", inviteToken)} onClick={copyForInstall}>
                 <Button
                   size="lg"
                   className="bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm gap-2 px-6 h-12"
@@ -358,6 +392,14 @@ export default function JoinContent({ preview, token: serverToken }: JoinContent
                 </Button>
               </Link>
             </div>
+
+            {copiedForInstall && (
+              <p className="text-sm text-[#475569] mt-4 max-w-md mx-auto">
+                We copied your invite. After installing, open Shiftlyx, tap
+                &ldquo;Got an invite from a partner or teammate?&rdquo; and
+                paste it.
+              </p>
+            )}
           </motion.div>
         </div>
       </section>

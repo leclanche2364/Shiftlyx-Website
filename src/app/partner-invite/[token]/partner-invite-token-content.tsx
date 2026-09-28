@@ -17,6 +17,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import PartnerRotaPreview from "@/components/invite/partner-rota-preview";
+import {
+  appStoreUrl,
+  copyInviteForInstall,
+  playStoreUrlFor,
+} from "@/lib/invite-handoff";
 
 interface PartnerInviteTokenContentProps {
   /** Token extracted by the server page from the /partner-invite/:token path. */
@@ -46,6 +52,18 @@ export default function PartnerInviteTokenContent({
   const [redirectingToStore, setRedirectingToStore] = useState(false);
   const autoAttemptedRef = useRef(false);
   const handedOffRef = useRef(false);
+  const [partnerName, setPartnerName] = useState<string | null>(null);
+  const [copiedForInstall, setCopiedForInstall] = useState(false);
+
+  // Tapped on the way to a store. On iOS nothing survives an App Store
+  // install, so the link goes on the clipboard and the app's "Got an
+  // invite?" field takes it back. Harmless on Android, where the referrer
+  // does the job and this is a second chance.
+  const copyForInstall = () => {
+    void copyInviteForInstall("partner", inviteToken).then((ok) => {
+      if (ok) setCopiedForInstall(true);
+    });
+  };
 
   useEffect(() => {
     // Extract the token. Partner-sync invites use the path form
@@ -77,11 +95,19 @@ export default function PartnerInviteTokenContent({
   }, []);
 
   // ── Universal-link handoff (CTA-driven) ───────────────────────────────────
-  const launchApp = () => {
+  //
+  // `fromUser` matters. The automatic attempt on page load only tries to
+  // open an installed app. It used to fall through to the store after 1.8s,
+  // which bounced people who do not have the app off this page before they
+  // could see the rota preview, the one thing that makes them want it. Only
+  // a tap goes to the store now, and a tap is also what lets us copy the
+  // invite for the install.
+  const launchApp = (fromUser: boolean) => {
     if (!inviteToken || redirectingToStore || handedOffRef.current) return;
+    if (fromUser) copyForInstall();
     const storeUrl = isIOS
-      ? `https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095`
-      : `https://play.google.com/store/apps/details?id=com.beemal.shiftlyxAI`;
+      ? appStoreUrl()
+      : playStoreUrlFor("partner", inviteToken);
 
     const universalLink = `https://www.shiftlyx.com/partner-invite/${inviteToken}`;
     const schemeLink = `shiftlyx://partner-invite/${inviteToken}`;
@@ -116,6 +142,11 @@ export default function PartnerInviteTokenContent({
     const sendToStore = () => {
       if (handedOffRef.current) return;
       cleanup();
+      if (!fromUser) {
+        // No app, and nobody asked for the store: stay and show the page.
+        setHandOffStarted(false);
+        return;
+      }
       setRedirectingToStore(true);
       window.location.replace(storeUrl);
     };
@@ -158,7 +189,7 @@ export default function PartnerInviteTokenContent({
     if (!isMobileUa) return;
 
     autoAttemptedRef.current = true;
-    const t = setTimeout(() => launchApp(), 700);
+    const t = setTimeout(() => launchApp(false), 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inviteToken, isIOS, handOffStarted]);
@@ -204,9 +235,15 @@ export default function PartnerInviteTokenContent({
 
             <p className="text-lg text-[#475569] max-w-2xl mx-auto leading-relaxed mb-8">
               {inviteToken
-                ? "Someone wants to coordinate with you. Open Shiftlyx to accept the invite and start seeing each other's rotas in one place."
+                ? `${partnerName ?? "Someone"} wants to plan around your shifts together. Here is what their next two weeks look like. Get Shiftlyx to add yours and spot the clashes.`
                 : "Two rotas. One life. One calendar. See combined shifts, avoid overlapping heavy days, and coordinate childcare together."}
             </p>
+
+            {inviteToken && (
+              <div className="max-w-xl mx-auto mb-8">
+                <PartnerRotaPreview token={inviteToken} onName={setPartnerName} />
+              </div>
+            )}
 
             {handOffStarted && (
               <div className="flex items-center justify-center gap-2 text-sm text-[#db2777] mb-6">
@@ -221,7 +258,7 @@ export default function PartnerInviteTokenContent({
               {inviteToken ? (
                 <button
                   type="button"
-                  onClick={launchApp}
+                  onClick={() => launchApp(true)}
                   className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 text-white text-base font-semibold px-8 h-14 rounded-xl shadow-lg shadow-pink-200/50 transition-colors"
                 >
                   <Sparkles className="w-5 h-5" />
@@ -241,7 +278,7 @@ export default function PartnerInviteTokenContent({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center mt-6">
-              <Link href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095">
+              <Link href={appStoreUrl()} onClick={copyForInstall}>
                 <Button
                   size="lg"
                   className="bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm gap-2 px-6 h-12"
@@ -255,7 +292,7 @@ export default function PartnerInviteTokenContent({
                   </div>
                 </Button>
               </Link>
-              <Link href="https://play.google.com/store/apps/details?id=com.beemal.shiftlyxAI">
+              <Link href={playStoreUrlFor("partner", inviteToken)} onClick={copyForInstall}>
                 <Button
                   size="lg"
                   className="bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm gap-2 px-6 h-12"
@@ -270,6 +307,14 @@ export default function PartnerInviteTokenContent({
                 </Button>
               </Link>
             </div>
+
+            {copiedForInstall && (
+              <p className="text-sm text-[#475569] mt-4 max-w-md mx-auto">
+                We copied your invite. After installing, open Shiftlyx, tap
+                &ldquo;Got an invite from a partner or teammate?&rdquo; and
+                paste it.
+              </p>
+            )}
           </motion.div>
         </div>
       </section>

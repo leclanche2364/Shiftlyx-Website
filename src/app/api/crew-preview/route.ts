@@ -67,6 +67,9 @@ export async function GET(request: NextRequest) {
 
     const data = await response.json();
     return NextResponse.json({
+      // The invite's row id, not its token: safe to hand to analytics, and
+      // the same id the app reports, so opens and joins line up.
+      invite_id: data?.id ?? null,
       crew_name: data?.crew_name ?? null,
       creator_name: data?.creator_name ?? null,
       member_count: data?.member_count ?? 0,
