@@ -17,7 +17,7 @@ export default function GoogleAnalytics() {
           function gtag(){dataLayer.push(arguments);}
           gtag('js', new Date());
           gtag('config', '${GA_ID}', {
-            page_path: window.location.pathname,
+            page_path: window.location.pathname.replace(/^\/(join|partner-invite)\/[^/]+/, "/$1/:token"),
           });
         `}
       </Script>

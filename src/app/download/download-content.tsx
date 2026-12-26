@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 // import IPhoneMockup from "@/components/iphone-mockup";
 import { siteConfig } from "@/config/site";
+import { readAttribution } from "@/lib/attribution";
 
 const freeIcons: Record<string, React.ReactNode> = {
   "Fatigue Score (0-100)": <Activity className="w-4 h-4" />,
@@ -83,7 +84,7 @@ function getTrackingParams() {
     utm_medium: params.get("utm_medium") || "",
     utm_campaign: params.get("utm_campaign") || "",
     utm_content: params.get("utm_content") || "",
-    referrer: document.referrer || "",
+    referrer: document.referrer ? new URL(document.referrer).hostname : "",
   };
 }
 
@@ -91,17 +92,20 @@ function getTrackingParams() {
 async function trackDownload(platform: string, page: string) {
   try {
     const t = getTrackingParams();
+    const saved = readAttribution();
     await fetch("/api/track-download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         platform,
         page,
-        utm_source: t.utm_source,
-        utm_medium: t.utm_medium,
-        utm_campaign: t.utm_campaign,
+        utm_source: saved?.last.source || t.utm_source,
+        first_source: saved?.first.source || t.utm_source || "Direct",
+        first_page: saved?.firstPage || page,
+        utm_medium: saved?.last.medium || t.utm_medium,
+        utm_campaign: saved?.last.campaign || t.utm_campaign,
         utm_content: t.utm_content,
-        referrer: t.referrer,
+        referrer: t.referrer ? new URL(t.referrer).hostname : "",
       }),
     });
   } catch (err) {
@@ -156,7 +160,7 @@ export default function DownloadPage() {
               <div className="flex flex-col sm:flex-row gap-4 mb-8">
                 {/* Store CTA */}
                 <a
-                  href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095"
+                  href="https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackDownload("iOS", "/download")}
@@ -218,7 +222,7 @@ export default function DownloadPage() {
               {/* Store buttons */}
               <div className="flex flex-col gap-3 w-full max-w-xs">
                 <a
-                  href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095"
+                  href="https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackDownload("iOS", "/download")}
@@ -343,7 +347,7 @@ export default function DownloadPage() {
                 </ul>
 
                 <a
-                  href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095"
+                  href="https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackDownload("iOS", "/download")}
@@ -441,7 +445,7 @@ export default function DownloadPage() {
                 </ul>
 
                 <a
-                  href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095"
+                  href="https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackDownload("iOS", "/download")}
@@ -622,7 +626,7 @@ export default function DownloadPage() {
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095"
+                href="https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => trackDownload("iOS", "/download")}

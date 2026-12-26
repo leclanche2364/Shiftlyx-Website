@@ -28,6 +28,8 @@ type DownloadEvent = {
   utm_content: string | null;
   referrer: string | null;
   page: string;
+  first_source: string | null;
+  first_page: string | null;
 };
 
 let cachedGoogleToken: { value: string; expiresAt: number } | null = null;
@@ -215,6 +217,8 @@ async function writeGoogleSheet(event: DownloadEvent): Promise<void> {
             event.utm_content,
             event.referrer,
             event.page,
+            event.first_source,
+            event.first_page,
           ],
         ],
       }),
@@ -299,7 +303,21 @@ function getClientIp(request: NextRequest): string {
   return "unknown";
 }
 
-// POST /api/track-download — log a download click to Google Sheets, with Supabase as fallback
+function safeLabel(value: unknown, limit: number): string | null {
+  return typeof value === "string" && /^[a-z0-9_/-]+$/i.test(value) ? value.slice(0, limit) : null;
+}
+function safePage(value: unknown): string {
+  const page = typeof value === "string" ? value : "/download";
+  return page.replace(/^\/(join|partner-invite)\/[^/]+/, "/$1/:token").split("?")[0].slice(0, 200);
+}
+function safeReferrer(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try { return new URL(value).hostname.slice(0, 200); } catch {
+    return /^[a-z0-9.-]+$/i.test(value) ? value.slice(0, 200) : null;
+  }
+}
+
+// POST /api/track-download — write to Supabase, with Google Sheets as backup
 export async function POST(request: NextRequest) {
   try {
     // Rate limit: reject if the client has been too chatty this minute.
@@ -320,6 +338,8 @@ export async function POST(request: NextRequest) {
       utm_content,
       referrer,
       page,
+      first_source,
+      first_page,
     } = body;
 
     if (!platform) {
@@ -333,32 +353,28 @@ export async function POST(request: NextRequest) {
       created_at: new Date().toISOString(),
       // Normalise platform to what the Supabase CHECK constraint allows.
       platform: platform === "iOS" ? "iOS" : "Android",
-      utm_source: utm_source ? String(utm_source).slice(0, 200) : null,
-      utm_medium: utm_medium ? String(utm_medium).slice(0, 200) : null,
-      utm_campaign: utm_campaign ? String(utm_campaign).slice(0, 200) : null,
-      utm_content: utm_content ? String(utm_content).slice(0, 200) : null,
-      referrer: referrer ? String(referrer).slice(0, 2048) : null,
-      page: page ? String(page).slice(0, 200) : "/download",
+      utm_source: safeLabel(utm_source, 200),
+      utm_medium: safeLabel(utm_medium, 200),
+      utm_campaign: safeLabel(utm_campaign, 200),
+      utm_content: safeLabel(utm_content, 200),
+      referrer: safeReferrer(referrer),
+      page: safePage(page),
+      first_source: safeLabel(first_source, 100),
+      first_page: first_page ? safePage(first_page) : null,
     };
-
-    try {
-      await writeGoogleSheet(event);
-      return NextResponse.json({ success: true });
-    } catch (error) {
-      console.error(
-        "Google Sheets download-event write failed",
-        error instanceof Error ? error.message : error
-      );
-    }
 
     try {
       await writeSupabase(event);
       return NextResponse.json({ success: true });
     } catch (error) {
-      console.error(
-        "Supabase download-event fallback write failed",
-        error instanceof Error ? error.message : error
-      );
+      console.error("Supabase download-event write failed", error instanceof Error ? error.message : error);
+    }
+
+    try {
+      await writeGoogleSheet(event);
+      return NextResponse.json({ success: true, backup: "Google Sheets" });
+    } catch (error) {
+      console.error("Google Sheets download-event backup failed", error instanceof Error ? error.message : error);
     }
 
     return NextResponse.json(

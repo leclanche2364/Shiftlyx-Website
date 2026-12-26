@@ -16,7 +16,7 @@
 export type InviteType = "partner" | "crew";
 
 const APP_STORE_URL =
-  "https://apps.apple.com/id/app/shiftlyx-own-your-shift/id6767157095";
+  "https://apps.apple.com/gb/app/shiftlyx-own-your-shift/id6767157095";
 const PLAY_STORE_ID = "com.beemal.shiftlyxAI";
 
 export function inviteLinkFor(type: InviteType, token: string): string {
