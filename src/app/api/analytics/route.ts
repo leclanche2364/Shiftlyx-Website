@@ -8,7 +8,7 @@ const NOTION_DATABASE_ID =
 const NOTION_VERSION = "2025-09-03";
 
 // Simple admin token — set SHIFTLYX_ADMIN_SECRET in Vercel env
-const ADMIN_SECRET = process.env.SHIFTLYX_ADMIN_SECRET || "shiftlyx-dev-2026";
+const ADMIN_SECRET = process.env.SHIFTLYX_ADMIN_SECRET;
 
 async function queryNotionAll(
   filter?: object,
@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const token = searchParams.get("token");
 
-  if (!token || token !== ADMIN_SECRET) {
+  if (!ADMIN_SECRET || !token || token !== ADMIN_SECRET) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
